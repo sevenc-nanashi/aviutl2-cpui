@@ -36,6 +36,10 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 return 0;
             }
             WM_ERASEBKGND => return 1,
+            WM_IME_SETCONTEXT => {
+                // CPUI draws the preedit; Windows still owns the candidate list.
+                return DefWindowProcW(hwnd, msg, w, l & !(ISC_SHOWUICOMPOSITIONWINDOW as isize));
+            }
             WM_SIZE | REPAINT => {
                 InvalidateRect(hwnd, null(), 0);
                 return 0;
@@ -66,6 +70,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             })
         }));
         match result {
+            Ok(true) if msg == WM_IME_ENDCOMPOSITION => DefWindowProcW(hwnd, msg, w, l),
             Ok(true) => isize::from(msg == WM_SETCURSOR),
             Ok(false) => DefWindowProcW(hwnd, msg, w, l),
             Err(_) => {
@@ -191,6 +196,10 @@ pub fn run<A: App>(
                         }
                         let output = context.frame(&mut target, &mut app);
                         events.ime = output.ime;
+                        if !output.ime {
+                            context.input.preedit.clear();
+                            context.input.preedit_cursor = None;
+                        }
                         if let Some(area) = output.ime_area {
                             position_ime(hwnd, area, scale * context.zoom());
                         }

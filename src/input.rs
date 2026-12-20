@@ -5,7 +5,10 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::*,
-    UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+    UI::{
+        Input::{Ime::*, KeyboardAndMouse::*},
+        WindowsAndMessaging::*,
+    },
 };
 
 #[derive(Default)]
@@ -85,6 +88,18 @@ impl Events {
                         key_down(input, w as u16);
                     }
                 }
+                WM_IME_COMPOSITION if self.ime => {
+                    let imc = ImmGetContext(hwnd);
+                    if imc.is_null() {
+                        return false;
+                    }
+                    update_composition(imc, l as u32, input);
+                    ImmReleaseContext(hwnd, imc);
+                }
+                WM_IME_ENDCOMPOSITION => {
+                    input.preedit.clear();
+                    input.preedit_cursor = None;
+                }
                 WM_CHAR => {
                     let unit = w as u16;
                     if (0xd800..=0xdbff).contains(&unit) {
@@ -100,6 +115,8 @@ impl Events {
                 }
                 WM_KILLFOCUS => {
                     self.surrogate = None;
+                    input.preedit.clear();
+                    input.preedit_cursor = None;
                     input.shift = false;
                     input.command = false;
                     return true;
@@ -111,6 +128,71 @@ impl Events {
         }
         true
     }
+}
+
+fn composition_text(imc: HIMC, kind: IME_COMPOSITION_STRING) -> Option<String> {
+    unsafe {
+        let bytes = ImmGetCompositionStringW(imc, kind, null_mut(), 0);
+        if bytes < 0 || bytes % 2 != 0 {
+            return None;
+        }
+        let mut units = vec![0u16; bytes as usize / 2];
+        let read = ImmGetCompositionStringW(imc, kind, units.as_mut_ptr().cast(), bytes as u32);
+        (read == bytes).then(|| String::from_utf16_lossy(&units))
+    }
+}
+
+fn update_composition(imc: HIMC, flags: u32, input: &mut Input) {
+    // A partial commit can also start the next preedit in the same message.
+    if flags == 0 || flags & GCS_RESULTSTR != 0 {
+        input.preedit.clear();
+        input.preedit_cursor = None;
+        if flags & GCS_RESULTSTR != 0
+            && let Some(text) = composition_text(imc, GCS_RESULTSTR)
+        {
+            input.text.push_str(&text);
+        }
+    }
+    if flags & (GCS_COMPSTR | GCS_COMPATTR | GCS_CURSORPOS) == 0 {
+        return;
+    }
+    if flags & GCS_COMPSTR != 0
+        && let Some(text) = composition_text(imc, GCS_COMPSTR)
+    {
+        input.preedit = text;
+    }
+    let text = &input.preedit;
+    let mut attrs = vec![0u8; text.encode_utf16().count()];
+    let count = unsafe {
+        ImmGetCompositionStringW(
+            imc,
+            GCS_COMPATTR,
+            attrs.as_mut_ptr().cast(),
+            attrs.len() as u32,
+        )
+    };
+    attrs.truncate(count.max(0) as usize);
+    let targeted = |a: &u8| matches!(*a as u32, ATTR_TARGET_CONVERTED | ATTR_TARGET_NOTCONVERTED);
+    // IMM indexes UTF-16 units, while CPUI expects UTF-8 byte offsets.
+    let byte_at = |mut units: usize| {
+        for (offset, ch) in text.char_indices() {
+            if units < ch.len_utf16() {
+                return offset;
+            }
+            units -= ch.len_utf16();
+        }
+        text.len()
+    };
+    input.preedit_cursor = if let Some(start) = attrs.iter().position(targeted) {
+        let len = attrs[start..].iter().take_while(|a| targeted(a)).count();
+        Some((byte_at(start), byte_at(start + len)))
+    } else {
+        let cursor = unsafe { ImmGetCompositionStringW(imc, GCS_CURSORPOS, null_mut(), 0) };
+        (cursor >= 0).then(|| {
+            let pos = byte_at(cursor as usize);
+            (pos, pos)
+        })
+    };
 }
 
 fn key_down(input: &mut Input, vk: u16) {

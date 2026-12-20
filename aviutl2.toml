@@ -7,6 +7,7 @@ version = "0.1.0"
 
 [development]
 aviutl2_version = "latest"
+catalog_dependencies = ["sevenc-nanashi.aviutl2-rs.rusty_scripts_search"]
 
 [artifacts.counter]
 destination = "Plugin/counter.aux2"

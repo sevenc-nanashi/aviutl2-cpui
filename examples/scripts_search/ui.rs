@@ -174,7 +174,7 @@ impl cpui::App for Search {
                     }
                 } else {
                     ui.row().w_fill().items_center().gap(4).children(|ui| {
-                        ui.text(NAME).w_fill().truncate();
+                        ui.text(NAME).font_bold().w_fill().truncate();
                         if icon_button(ui, Icon::ChevronUp, tr("ヘッダーを折りたたむ")) {
                             self.settings.collapsed = true;
                         }
@@ -292,7 +292,12 @@ fn dialogs(ui: &mut Ui<'_>, settings: &mut Settings) {
 }
 
 fn link(ui: &mut Ui<'_>, text: &str, url: &str) {
-    if ui.button(text).link().clicked()
+    if ui
+        .button(text)
+        .ghost()
+        .icon_end(Icon::ExternalLink)
+        .tooltip(url)
+        .clicked()
         && let Err(err) = open::that(url)
     {
         aviutl2::tracing::error!("{err}");
