@@ -1,0 +1,20 @@
+#:schema ./.aviutl2-cli/aviutl2.schema.json
+
+[project]
+id = "sevenc-nanashi.aviutl2-cpui"
+name = "CPUI Counter"
+version = "0.1.0"
+
+[development]
+aviutl2_version = "latest"
+
+[artifacts.counter]
+destination = "Plugin/counter.aux2"
+
+[artifacts.counter.profiles.debug]
+build = "cargo build --example counter"
+source = "target/debug/examples/counter.dll"
+
+[artifacts.counter.profiles.release]
+build = "cargo build --release --example counter"
+source = "target/release/examples/counter.dll"

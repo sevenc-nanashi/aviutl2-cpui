@@ -1,0 +1,4 @@
+/target/
+/Cargo.lock
+/.aviutl2-cli/
+/release/
