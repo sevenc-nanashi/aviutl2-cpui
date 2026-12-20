@@ -9,7 +9,7 @@ use aviutl2::{
 };
 use aviutl2_cpui::cpui::{self, IconName as Icon, Style, Ui};
 use nucleo_matcher::Matcher;
-use std::sync::mpsc::Receiver;
+use std::{borrow::Cow, sync::mpsc::Receiver};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub struct Search {
@@ -17,6 +17,7 @@ pub struct Search {
     entries: Option<AnyResult<Vec<Entry>>>,
     settings: Settings,
     query: String,
+    last_query: String,
     matcher: Matcher,
     hits: Vec<Hit>,
     hovered: Option<usize>,
@@ -30,6 +31,7 @@ impl Search {
             settings,
             entries: None,
             query: String::new(),
+            last_query: String::new(),
             matcher: Matcher::new(nucleo_matcher::Config::DEFAULT),
             hits: Vec::new(),
             hovered: None,
@@ -62,18 +64,30 @@ impl Search {
                 .replace("{count}", &entries.len().to_string()),
         );
         ui.row().w_fill().gap(4).children(|ui| {
-            changed |= ui
+            let input = ui
                 .text_input(&mut self.query)
                 .placeholder(tr("検索..."))
                 .w_fill()
-                .changed();
-            if icon_button(ui, Icon::Close, tr("クリア")) {
+                .response();
+            let clear = icon_button(ui, Icon::Close, tr("クリア"));
+            if clear {
                 self.query.clear();
+            }
+            let mut query = Cow::Borrowed(&self.query);
+            if !clear
+                && let Some(ime) = ui.ime_on(&input)
+                && !ime.preedit().is_empty()
+            {
+                let range = ui.text_selection(&input).unwrap().range();
+                query.to_mut().replace_range(range, ime.preedit());
+            }
+            if *query != self.last_query {
+                self.last_query = query.into_owned();
                 changed = true;
             }
         });
         if changed {
-            self.hits = search::search(entries, self.query.trim(), &mut self.matcher);
+            self.hits = search::search(entries, self.last_query.trim(), &mut self.matcher);
             self.hovered = None;
         }
         if self.hits.is_empty() {
