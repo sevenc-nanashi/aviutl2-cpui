@@ -2,7 +2,7 @@
 
 [project]
 id = "sevenc-nanashi.aviutl2-cpui"
-name = "CPUI Counter"
+name = "aviutl2-cpui examples"
 version = "0.1.0"
 
 [development]
@@ -18,3 +18,18 @@ source = "target/debug/examples/counter.dll"
 [artifacts.counter.profiles.release]
 build = "cargo build --release --example counter"
 source = "target/release/examples/counter.dll"
+
+[artifacts.scripts_search]
+destination = "Plugin/scripts_search.aux2"
+
+[artifacts.scripts_search.profiles.debug]
+build = "cargo build --example scripts_search"
+source = "target/debug/examples/scripts_search.dll"
+
+[artifacts.scripts_search.profiles.release]
+build = "cargo build --release --example scripts_search"
+source = "target/release/examples/scripts_search.dll"
+
+[artifacts.english_scripts_search]
+source = "examples/scripts_search/English.scripts_search.aul2"
+destination = "Language/English.scripts_search.aul2"
